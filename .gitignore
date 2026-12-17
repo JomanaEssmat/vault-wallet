@@ -1,0 +1,31 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+
+# Frontend
+node_modules/
+dist/
+
+# IDE
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Test results / coverage
+TestResults/
+coverage*/
+*.trx
+*.coverage
+
+# Local secrets — never commit these
+.env
+*.pfx
+appsettings.*.local.json
+
+# OS
+Thumbs.db
+.DS_Store

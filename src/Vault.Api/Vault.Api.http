@@ -1,0 +1,114 @@
+# Click "Send Request" above each block (VS Code REST Client / Visual Studio).
+# Run them top to bottom: login saves the tokens automatically for the requests below it.
+@baseUrl = http://localhost:5119
+@email = demo@example.com
+@password = correct horse battery staple
+
+### Health (public)
+GET {{baseUrl}}/health/ready
+
+### 1. Register
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 2. Login
+# @name login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+###
+@token = {{login.response.body.accessToken}}
+@refreshToken = {{login.response.body.refreshToken}}
+
+### Who am I?
+GET {{baseUrl}}/api/v1/me
+Authorization: Bearer {{token}}
+
+### 3. Open a wallet
+# @name wallet
+POST {{baseUrl}}/api/v1/wallets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "currency": "USD" }
+
+###
+@walletId = {{wallet.response.body.id}}
+
+### List my wallets
+GET {{baseUrl}}/api/v1/wallets
+Authorization: Bearer {{token}}
+
+### Deposit. Send it twice: the second response has "Idempotent-Replayed: true" and no money moves.
+POST {{baseUrl}}/api/v1/wallets/{{walletId}}/deposits
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: demo-deposit-1
+
+{ "amount": 25.50 }
+
+### Send money to another user (register a second account first, with a USD wallet)
+POST {{baseUrl}}/api/v1/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{ "fromWalletId": "{{walletId}}", "toEmail": "friend@example.com", "amount": 5, "note": "Coffee" }
+
+### Statement, newest first
+GET {{baseUrl}}/api/v1/wallets/{{walletId}}/transactions?limit=20
+Authorization: Bearer {{token}}
+
+### Refresh: works once. Send it twice: the second time is "reuse" and kills the session.
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### Logout
+POST {{baseUrl}}/api/v1/auth/logout
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### ---------- Things that should fail ----------
+
+### No token -> 401
+GET {{baseUrl}}/api/v1/wallets
+
+### Too many decimals -> 400 wallet.amount_too_precise
+POST {{baseUrl}}/api/v1/wallets/{{walletId}}/deposits
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{ "amount": 10.001 }
+
+### No Idempotency-Key -> 400 idempotency.key_missing
+POST {{baseUrl}}/api/v1/wallets/{{walletId}}/deposits
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "amount": 1 }
+
+### Same key, different amount -> 422 idempotency.key_reused
+POST {{baseUrl}}/api/v1/wallets/{{walletId}}/deposits
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: demo-deposit-1
+
+{ "amount": 999 }
+
+### Someone else's / unknown wallet -> 404 (never 403)
+GET {{baseUrl}}/api/v1/wallets/{{$guid}}
+Authorization: Bearer {{token}}
+
+### Wrong password -> 401 (send 5 times to lock the account; send 11 times in a minute to get 429)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "wrong password here" }
